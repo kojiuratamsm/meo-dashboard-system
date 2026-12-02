@@ -248,6 +248,15 @@
             <button class="btn-action" style="background:#0F766E; border:2px solid #5EEAD4; width:100%; font-size:11px; margin-top:8px;" onclick="copySignupUrl('/signup-light')" title="MapOn Light(無料)の申し込みURLをコピーします">MapOn Light</button>
         </div>
 
+        <div style="margin-top:20px; padding:0 15px;">
+            <p style="font-size:11px; color:#A0AEC0; margin-bottom:10px; font-weight:bold;">LP(紹介ページ)</p>
+            <div style="display:flex; gap:6px;">
+                <a href="/landing" target="_blank" rel="noopener" class="btn-action" style="flex:1; background:#2D3748; border:2px solid #A0AEC0; font-size:11px; text-align:center; text-decoration:none; white-space:nowrap; padding-left:4px; padding-right:4px;" title="LPを新しいタブで開きます"><i class="fa-solid fa-arrow-up-right-from-square"></i> LPを開く</a>
+                <button class="btn-action" style="flex:1; background:#2D3748; border:2px solid #A0AEC0; font-size:11px; white-space:nowrap; padding-left:4px; padding-right:4px;" onclick="copyLpUrl()" title="LPのURLをコピーします"><i class="fa-regular fa-copy"></i> URLコピー</button>
+            </div>
+            <div style="font-size:10px; color:#718096; margin-top:6px; word-break:break-all;" id="lpUrlText"></div>
+        </div>
+
         <a href="#" onclick="staffLogout(); return false;" class="nav-item" style="margin-top:auto;"><i class="fa-solid fa-arrow-right-from-bracket"></i> ログアウト</a>
         
         <div style="padding: 15px; border-top: 1px solid #2D3748; margin-top: 10px; opacity: 0.5;">
@@ -1063,6 +1072,17 @@ Googleの評価システム上、成果には一定期間を要しますが、
             document.getElementById('newPlan').value = 'A';
             document.getElementById('addClientModal').style.display = 'flex';
         };
+
+        // LP(紹介ページ)のURLをコピーする処理
+        window.copyLpUrl = function() {
+            const targetUrl = window.location.origin + '/landing';
+            navigator.clipboard.writeText(targetUrl).then(() => {
+                alert(`LPのURLをコピーしました！\n\nコピーされたURL:\n${targetUrl}`);
+            }).catch(err => {
+                alert(`コピーに失敗しました。以下のURLを手動でコピーしてください。\n\n${targetUrl}`);
+            });
+        };
+        (function showLpUrl(){ const el = document.getElementById('lpUrlText'); if (el) el.textContent = window.location.origin + '/landing'; })();
 
         // サインアップURLをコピーする処理
         window.copySignupUrl = function(filename) {
