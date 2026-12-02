@@ -6,8 +6,9 @@
 // ・クーポンは「アンケート回答へのお礼」。口コミを投稿したかどうかに関係なく、回答した人全員に同じボタンを出す。
 // ・②は、お店にGoogle口コミURLが設定されているときだけ表示する(未設定なら ①→③)。
 // ・星の数や回答の内容によって、②の表示を変えない(全員に同じ画面を出す)。
-// ・「文章を送信する」は、文章をコピーしてGoogleの口コミ画面を開くだけ。貼り付けと投稿は、お客様自身が行う。
-// ・AIの文章があるときは、「文章を確認しました」にチェックを入れるまで「文章を送信する」は押せない(2026/11/17)。
+// ・「クチコミ協力をする」(以前は「文章を送信する」)は、文章をコピーしてGoogleの口コミ画面を開くだけ。貼り付けと投稿は、お客様自身が行う。
+// ・AIの文章があるときは、「文章を確認しました」にチェックを入れるまで「クチコミ協力をする」は押せない(2026/11/17)。
+// ・② から「アンケートに戻る」で回答を直せる。直した回答は同じ回答として更新し(追加SQL_26)、文章を作り直す。
 
 import { supabase } from './supabase-config.js';
 import { renderSurveyForm, SURVEY_FORM_CSS } from './survey-lib.js';
@@ -25,6 +26,8 @@ const DRAFT_TIMEOUT_MS = 28000;
 const LENGTH_LABELS = { short: '短め', normal: 'ふつう', long: '長め' };
 
 let response = null;   // { response_id, action_token, google_review_url }
+// 「アンケートに戻る」で回答を直せるように、直前に送った回答と、①の画面の部品を覚えておく
+let lastAnswers = null, introText = '', formButton = null, formSubmitLabel = '送信する';
 // confirmed:お客様が「文章を確認しました」にチェックを入れたか(文章が変わると外れる)
 const draft = { available: false, original: '', remaining: 0, length: 'short', busy: false, confirmed: false };
 
@@ -243,7 +246,7 @@ function renderDraft(message = '') {
     const ok = draft.available;
     $('draftTitle').textContent = ok ? 'アンケートへのご回答ありがとうございます！' : '口コミの文章';
     $('draftNote').textContent = ok
-        ? '今回のアンケート内容をもとに、AIがクチコミの文章を作成しました。\n実際の体験や感想と合っているか、文章の内容をご確認ください。\nご確認後、「文章を確認しました」にチェックを入れると、「文章を送信する」ボタンが押せるようになります。\n「文章を送信する」ボタンを押すと、Googleのクチコミ画面が開きます。\nよろしければ、クチコミへのご協力をお願いします！'
+        ? 'アンケートをもとにAIが作成したクチコミ文章を作成しました。文章の編集も可能です。\n実際の体験・内容に問題がなければ「文章を確認しました」にチェックを入れ、是非クチコミ協力をお願いします！\n「クチコミ協力」ボタンを押すと、Googleのクチコミ画面に移動します。'
         : draft.monthlyLimit
             // お店のAIの文章が、今月の上限に達したとき(やわらかい言い方にする。アップグレードには触れない)
             ? '現在、文章の自動作成をお休みしています。ご自身の言葉でお書きください。空欄のまま進むこともできます。'
@@ -266,7 +269,7 @@ function renderDraft(message = '') {
     $('draftMsg').textContent = message;
 }
 
-// 「文章を確認しました」のチェックと、「文章を送信する」ボタン。
+// 「文章を確認しました」のチェックと、「クチコミ協力をする」ボタン。
 // AIの文章があるときは、チェックを入れるまで送信できない(自分で書く画面では、チェックは出さない)。
 function updateSendState() {
     const needCheck = draft.available;
@@ -321,7 +324,34 @@ async function regenerate(length) {
     renderDraft(ok ? '' : '新しい文章を作れませんでした。今の文章をそのままお使いください。');
 }
 
+// ② から ① に戻る(回答を直す)。①の入力はそのまま残っている
+function backToForm() {
+    if (draft.busy) return;
+    if (formButton) { formButton.disabled = false; formButton.textContent = formSubmitLabel; }
+    $('intro').textContent = introText;
+    $('formError').style.display = 'none';
+    show('step-form');
+}
+
+// 送った回答を直す。直せたら 'ok'、お店が受付をやめていたら 'closed'、できなければ 'fail'。
+// 追加SQL_26 を実行していない間は、直す仕組みがないので、新しい回答として送り直す(回答は2件になる)。
+async function updateAnswers(answers) {
+    const { error } = await supabase.rpc('neo_update_survey_answers', { p_response_id: response.response_id, p_token: response.action_token, p_answers: answers });
+    if (!error) return 'ok';
+    const msg = String(error.message || '');
+    if (msg.includes('survey_not_available')) return 'closed';
+    const noFunction = error.code === 'PGRST202' || error.code === '42883' || msg.includes('Could not find the function') || msg.includes('neo_update_survey_answers');
+    if (noFunction || msg.includes('response_not_found') || msg.includes('already_finished')) {
+        const { data, error: e2 } = await supabase.rpc('neo_submit_survey_response', { p_slug: slug, p_answers: answers });
+        if (e2) return String(e2.message || '').includes('survey_not_available') ? 'closed' : 'fail';
+        response = data; saveState({ stage: 'draft' });
+        return 'ok';
+    }
+    return 'fail';
+}
+
 function bindDraftStep() {
+    $('btnBack').addEventListener('click', backToForm);
     $('lengthSeg').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
         if (b.dataset.length !== draft.length) regenerate(b.dataset.length);
     }));
@@ -331,7 +361,7 @@ function bindDraftStep() {
     $('draftConfirm').addEventListener('change', () => { draft.confirmed = $('draftConfirm').checked; updateSendState(); });
     $('draftText').addEventListener('input', () => { if (draft.confirmed) { draft.confirmed = false; updateSendState(); } });
 
-    // 「文章を送信する」:コピーして、Googleの口コミ画面を開く(貼り付けと投稿は、お客様自身が行う)
+    // 「クチコミ協力をする」:コピーして、Googleの口コミ画面を開く(貼り付けと投稿は、お客様自身が行う)
     $('btnSend').addEventListener('click', async () => {
         if (draft.available && !draft.confirmed) { updateSendState(); return; }
         const url = response?.google_review_url;
@@ -392,7 +422,8 @@ async function init() {
 
     document.title = `${survey.store_name} アンケート`;
     $('storeName').textContent = survey.store_name;
-    $('intro').textContent = survey.intro_text || '';
+    introText = survey.intro_text || '';
+    $('intro').textContent = introText;
     bindDraftStep();
     bindRewardStep();
     loadWallet();   // 待たずに進める(持っているクーポンがあれば、あとから上に出る)
@@ -410,6 +441,7 @@ async function init() {
     // 追加SQL_8 の実行前は review_enabled が返らない。その場合は、回答後に返るURLで判断する。
     const reviewEnabled = survey.review_enabled !== false;
     const submitLabel = reviewEnabled ? '送信する' : '回答を送信する';
+    formSubmitLabel = submitLabel;
     const questions = survey.questions || [];
 
     const { form, collect } = renderSurveyForm($('formArea'), questions, {
@@ -421,6 +453,8 @@ async function init() {
             button.textContent = reviewEnabled ? '文章を作っています…' : '送信中...';
             const restore = () => { button.disabled = false; button.textContent = submitLabel; };
 
+            formButton = button;
+            const answersKey = JSON.stringify(answers);
             // 回答は1回だけ保存する(文章の生成に失敗して、もう一度押された場合に二重に保存しない)
             if (!response) {
                 const { data, error } = await supabase.rpc('neo_submit_survey_response', { p_slug: slug, p_answers: answers });
@@ -438,14 +472,36 @@ async function init() {
                     return;
                 }
                 response = data;
+                lastAnswers = answersKey;
                 saveState({ stage: 'draft' });
+            } else if (answersKey !== lastAnswers) {
+                // ② から戻って、回答を直した場合:同じ回答として更新し、文章を作り直す
+                if (draft.available && $('draftText').value !== draft.original && !confirm('回答を変えると、書き直した文章は新しい文章に置き換わります。よろしいですか?')) { restore(); return; }
+                const result = await updateAnswers(answers);
+                if (result === 'closed') { restore(); show('step-closed'); return; }
+                if (result !== 'ok') {
+                    restore();
+                    box.textContent = '回答を直せませんでした。電波の良い場所で、もう一度お試しください。';
+                    box.style.display = 'block';
+                    window.scrollTo(0, 0);
+                    return;
+                }
+                lastAnswers = answersKey;
+                // 前の回答の文章は使えない。作り直せなかったときは、自分で書く画面にする
+                draft.available = false; draft.original = ''; draft.confirmed = false; $('draftText').value = '';
+            } else {
+                // 回答を変えずに、もう一度送った場合:文章はそのまま、② に戻る
+                restore();
+                renderDraft();
+                show('step-draft');
+                return;
             }
 
             $('intro').textContent = '';
             if (!response.google_review_url) { saveState({ stage: 'done', sent: false }); showDone(); return; }
 
             // AIに文章を作ってもらう。作れなかった場合は、自分で書く画面にする。
-            await requestDraft('short');
+            await requestDraft(draft.length || 'short');
             renderDraft();
             show('step-draft');
         },
