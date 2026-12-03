@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <title>アンケート</title>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Noto Sans JP', -apple-system, BlinkMacSystemFont, 'Hiragino Sans', sans-serif; background: #F4F7FE; color: #1F2A44; min-height: 100vh; }
+        .wrap { max-width: 560px; margin: 0 auto; padding: 0 16px 48px; }
+        .hero { background: #fff; padding: 24px 20px 18px; margin: 0 -16px 16px; text-align: center; position: relative; box-shadow: 0 6px 20px rgba(0,0,0,0.04); }
+        .hero::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: linear-gradient(90deg, #4285F4, #34A853, #FBBC05, #EA4335); }
+        .store { font-size: 20px; font-weight: 700; }
+        .intro { font-size: 14px; color: #4A5568; margin-top: 10px; line-height: 1.7; white-space: pre-wrap; }
+        .panel { background: #fff; border-radius: 16px; padding: 22px 18px; box-shadow: 0 2px 10px rgba(0,0,0,0.04); }
+        .panel.center { text-align: center; }
+        .panel h2 { font-size: 20px; margin-bottom: 10px; line-height: 1.5; }
+        .panel p { font-size: 14px; line-height: 1.8; color: #4A5568; }
+        .note { font-size: 13px; color: #55607A; line-height: 1.7; }
+        .btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 54px; border: none; border-radius: 14px; padding: 12px 16px; font-size: 17px; font-weight: 700; cursor: pointer; text-decoration: none; font-family: inherit; }
+        .btn:disabled { opacity: 0.6; cursor: default; }
+        .btn-primary { background: #1F5FD1; color: #fff; }
+        .btn-outline { background: #fff; color: #1F5FD1; border: 1.5px solid #1F5FD1; min-height: 44px; width: auto; font-size: 14px; padding: 8px 14px; border-radius: 12px; }
+        .btn-outline:disabled { color: #55607A; border-color: #B8C2D3; }
+        .btn-link { background: none; color: #1F5FD1; font-weight: 700; font-size: 14px; min-height: 44px; }
+        .error-box { background: #FEECEB; color: #C5221F; border-radius: 10px; padding: 12px; font-size: 13px; margin-bottom: 14px; display: none; line-height: 1.6; }
+        .footer { text-align: center; font-size: 11px; color: #55607A; margin-top: 28px; line-height: 1.7; }
+        [hidden] { display: none !important; }
+        /* 回答の進み具合 */
+        .progress { display: flex; align-items: center; gap: 10px; margin: 0 2px 14px; }
+        .progress-bar { flex: 1; height: 6px; border-radius: 3px; background: #DDE4EF; overflow: hidden; }
+        .progress-fill { height: 6px; width: 0; background: #1F5FD1; transition: width .2s; }
+        .progress-text { font-size: 12px; font-weight: 700; color: #55607A; white-space: nowrap; }
+        /* AIが作った文章 */
+        .seg { display: flex; background: #E4EAF5; border-radius: 12px; padding: 4px; gap: 4px; margin: 14px 0; }
+        .seg button { flex: 1 1 0; min-height: 44px; border: none; border-radius: 9px; background: none; color: #3A4A6B; font-size: 14px; font-weight: 600; font-family: inherit; cursor: pointer; }
+        .seg button[aria-pressed="true"] { background: #fff; color: #1F2A44; font-weight: 700; box-shadow: 0 1px 3px rgba(31,42,68,0.15); }
+        .seg button:disabled { opacity: 0.5; cursor: default; }
+        .busy-note { font-size: 13px; font-weight: 700; color: #1F5FD1; background: #EAF1FE; border-radius: 10px; padding: 10px 12px; margin: -4px 0 12px; line-height: 1.6; }
+        .card-entry { text-align: center; margin: 0 0 14px; }
+        .card-entry a { display: inline-block; min-height: 44px; line-height: 44px; padding: 0 14px; font-size: 14px; font-weight: 700; color: #1F5FD1; text-decoration: none; background: #fff; border: 1.5px solid #B8C2D3; border-radius: 22px; }
+        .draft-label { display: block; font-size: 13px; font-weight: 700; margin-bottom: 6px; }
+        .draft-text { width: 100%; min-height: 180px; border: 1.5px solid #B8C2D3; border-radius: 14px; padding: 14px; font-size: 16px; line-height: 1.7; font-family: inherit; resize: vertical; background: #fff; color: #1F2A44; }
+        .draft-text:disabled { background: #F4F7FE; }
+        .confirm { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 10px 14px; border: 1.5px solid #B8C2D3; border-radius: 12px; background: #fff; font-size: 15px; font-weight: 700; color: #1F2A44; cursor: pointer; }
+        .confirm input { width: 22px; height: 22px; margin: 0; flex: none; accent-color: #1F5FD1; }
+        .confirm:has(input:checked) { border-color: #1F5FD1; background: #EEF4FF; }
+        .confirm-hint { text-align: center; font-size: 12px; margin-top: -4px; }
+        .stack { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
+        .info { background: #F4F7FE; border-radius: 12px; padding: 14px; text-align: left; margin-top: 14px; }
+        .info h3 { font-size: 15px; margin-bottom: 4px; }
+        /* アンケート回答のお礼(クーポン) */
+        .reward { background: #FFF4DC; border: 1.5px solid #E9B949; border-radius: 16px; padding: 18px 16px; text-align: left; margin-top: 16px; }
+        .reward-tag { font-size: 12px; font-weight: 700; color: #7A4B00; margin-bottom: 4px; }
+        .reward h3 { font-size: 18px; color: #3D2600; margin-bottom: 6px; }
+        .reward .note { color: #5A3A00; }
+        .btn-reward { background: #8A4B00; color: #fff; margin-top: 12px; font-size: 16px; }
+        /* ルーレット */
+        .lottery { background: #10244F; color: #fff; border-radius: 16px; padding: 24px 16px 20px; text-align: center; }
+        .lottery .reward-tag { color: #FFD98A; }
+        .lottery h2 { font-size: 22px; margin-bottom: 14px; }
+        .wheel-wrap { position: relative; width: 300px; height: 316px; margin: 0 auto 16px; }
+        .wheel-pointer { position: absolute; left: 134px; top: 0; width: 0; height: 0; border-left: 16px solid transparent; border-right: 16px solid transparent; border-top: 28px solid #fff; z-index: 2; }
+        .wheel { position: absolute; left: 0; top: 16px; width: 300px; height: 300px; border-radius: 50%; border: 8px solid #fff; transition: transform 4.2s cubic-bezier(.12,.6,.1,1); }
+        .wheel-label { position: absolute; left: 87px; top: 129px; width: 110px; height: 26px; line-height: 26px; text-align: center; font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; }
+        .wheel-hub { position: absolute; left: 118px; top: 134px; width: 64px; height: 64px; border-radius: 50%; background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,0.25); }
+        .lottery-result { font-size: 18px; font-weight: 700; min-height: 28px; margin-bottom: 12px; color: #FFD98A; }
+        .btn-spin { background: #FFC53D; color: #2B1B00; font-size: 18px; }
+        .lottery .note { color: #D5DEF2; margin-top: 10px; }
+        @media (prefers-reduced-motion: reduce) { .wheel { transition-duration: 0.6s; } }
+        /* お持ちのクーポン・会員証(お店のQRコードをもう一度読み取ったときに出る) */
+        .wallet { background: #FFF9EC; border: 1.5px solid #E9B949; border-radius: 16px; padding: 16px 14px; margin-bottom: 16px; }
+        .wallet h2 { font-size: 16px; color: #3D2600; margin-bottom: 10px; }
+        .wallet .note { color: #5A3A00; margin-top: 8px; }
+        .btn-card { background: #fff; color: #1F5FD1; border: 1.5px solid #1F5FD1; min-height: 48px; font-size: 15px; margin-top: 10px; }
+        .card-invite { background: #EEF4FF; border: 1.5px solid #B9CDF3; border-radius: 16px; padding: 16px; text-align: left; margin-top: 16px; }
+        .card-invite h3 { font-size: 16px; margin-bottom: 4px; }
+    </style>
+    <style id="mobileInputFix">
+        /* iPhone では、入力欄の文字が16px未満だと、押した瞬間に画面が自動で拡大され、上の入力欄が見えなくなる。スマホでは16px以上にする */
+        @media (max-width: 768px), (pointer: coarse) {
+            input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]):not([type=submit]):not([type=button]):not([type=image]):not([type=hidden]), select, textarea { font-size: 16px !important; }
+        }
+    </style>
+</head>
+<body>
+    <div class="wrap">
+        <header class="hero">
+            <div class="store" id="storeName">&nbsp;</div>
+            <p class="intro" id="intro"></p>
+        </header>
+
+        <!-- お持ちのクーポン・会員証(この端末が持っているものだけ。持っていなければ出ない) -->
+        <section id="walletBox" class="wallet" hidden>
+            <h2 id="walletTitle">お持ちのクーポン</h2>
+            <ul class="wl-list" id="walletList"></ul>
+            <p class="note" id="walletNote">お会計のときに「使う」を押して、スタッフの前で利用済みにしてください。</p>
+            <a class="btn btn-card" id="walletCard" href="#" hidden>会員証・ショップカードを見る</a>
+        </section>
+
+        <!-- 会員証・ショップカードへの入口(ショップカードを公開しているお店で、上の枠が出ていないとき) -->
+        <p class="card-entry" id="cardEntry" hidden><a id="cardEntryLink" href="#">会員証・ショップカードはこちら ›</a></p>
+
+        <!-- 読み込み中 -->
+        <section id="step-loading" class="panel center"><p>読み込み中...</p></section>
+
+        <!-- 受付停止・存在しない -->
+        <section id="step-closed" class="panel center" hidden>
+            <h2>このアンケートは現在受け付けていません</h2>
+            <p>ご協力いただきありがとうございました。</p>
+        </section>
+
+        <!-- ① アンケート -->
+        <section id="step-form" hidden>
+            <div class="progress" aria-hidden="true">
+                <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+                <div class="progress-text" id="progressText"></div>
+            </div>
+            <div class="error-box" id="formError" role="alert"></div>
+            <div id="formArea"></div>
+        </section>
+
+        <!-- ② AIが作った文章(星の数にかかわらず、全員に同じ画面を表示する) -->
+        <section id="step-draft" class="panel" hidden>
+            <button type="button" class="btn btn-link" id="btnBack" style="width:auto; justify-content:flex-start; padding:0 8px 0 0; min-height:44px; margin:-8px 0 4px; font-size:14px;">‹ アンケートに戻る(回答を修正する)</button>
+            <h2 id="draftTitle">アンケートへのご回答ありがとうございます！</h2>
+            <p id="draftNote" style="white-space:pre-line;"></p>
+            <div class="seg" id="lengthSeg" role="group" aria-label="文章の長さ">
+                <button type="button" data-length="short">短め</button>
+                <button type="button" data-length="normal">ふつう</button>
+                <button type="button" data-length="long">長め</button>
+            </div>
+            <p class="busy-note" id="draftBusy" role="status" hidden></p>
+            <label class="draft-label" for="draftText">口コミ文章(自由に書き直せます)</label>
+            <textarea id="draftText" class="draft-text" maxlength="1000"></textarea>
+            <div class="stack">
+                <button type="button" class="btn btn-outline" id="btnRegen" style="align-self:flex-start;">別の文章にする</button>
+                <p class="note" id="draftMsg" role="status"></p>
+                <label class="confirm" id="confirmRow" hidden><input type="checkbox" id="draftConfirm"><span>文章を確認しました</span></label>
+                <p class="note confirm-hint" id="confirmHint" hidden>チェックを入れると「クチコミ協力をする」ボタンが押せるようになります。</p>
+                <button type="button" class="btn btn-primary" id="btnSend">クチコミ協力をする</button>
+                <p class="note" style="text-align:center; font-size:12px;">ボタンを押すと文章がコピーされ<br>Googleの口コミ画面が開きます。<br><span style="display:inline-block;">入力欄を長押しして貼り付け、</span><span style="display:inline-block;">ご自身で投稿してください。</span></p>
+                <button type="button" class="btn btn-link" id="btnSkip">投稿せずに次へ進む</button>
+            </div>
+        </section>
+
+        <!-- ③ 回答のお礼 -->
+        <section id="step-done" class="panel center" hidden>
+            <h2>アンケートへのご回答<br>ありがとうございました</h2>
+            <p id="doneText">またのご来店をお待ちしております。</p>
+            <div class="reward" id="rewardBox" hidden>
+                <div class="reward-tag">アンケートご回答のお礼</div>
+                <h3 id="rewardTitle">クーポンをお受け取りください</h3>
+                <p class="note" id="rewardNote">次回のご来店で使えるクーポンです。会員登録は不要です。</p>
+                <button type="button" class="btn btn-reward" id="btnReward">アンケート回答によるクーポン取得</button>
+                <p class="note" id="rewardMsg" role="status" style="margin-top:8px;"></p>
+            </div>
+            <div class="card-invite" id="cardInvite" hidden>
+                <h3 id="cardInviteTitle">ショップカード</h3>
+                <p class="note" id="cardInviteNote">ご来店ごとにスタンプがたまります。登録はお名前と電話番号だけです。</p>
+                <a class="btn btn-card" id="cardInviteLink" href="#">ショップカードを作る</a>
+            </div>
+            <div class="info" id="doneCopy" hidden>
+                <h3 id="doneCopyTitle">文章はコピーされています</h3>
+                <p class="note">Googleの口コミ画面で、入力欄を長押しして「ペースト」を選ぶと貼り付けられます。</p>
+                <textarea id="doneDraft" class="draft-text" style="min-height:110px; margin-top:10px; font-size:14px;" readonly></textarea>
+                <div class="stack">
+                    <button type="button" class="btn btn-outline" id="btnCopyAgain">もう一度コピーする</button>
+                    <a class="btn btn-link" id="reopenLink" target="_blank" rel="noopener noreferrer" href="#">Googleの口コミ画面をもう一度開く</a>
+                </div>
+            </div>
+        </section>
+
+        <!-- ④ ルーレット(店舗が「ルーレットで抽選する」を選んでいるときだけ) -->
+        <section id="step-lottery" class="lottery" hidden>
+            <div class="reward-tag">アンケートご回答のお礼</div>
+            <h2>クーポンルーレット</h2>
+            <div class="wheel-wrap">
+                <div class="wheel-pointer" aria-hidden="true"></div>
+                <div class="wheel" id="wheel" role="img" aria-label="ルーレット"></div>
+                <div class="wheel-hub" aria-hidden="true"></div>
+            </div>
+            <p class="lottery-result" id="lotteryResult" role="status"></p>
+            <button type="button" class="btn btn-spin" id="btnSpin">ルーレットを回す</button>
+            <a class="btn btn-spin" id="btnShowCoupon" href="#" hidden>クーポンを見る</a>
+            <p class="note" id="lotteryMsg">アンケートに回答した方が1回まわせます。</p>
+        </section>
+
+        <p class="footer">ご回答の内容は、お店のサービス向上のために利用します。<br>お名前や連絡先をご記入いただく必要はありません。</p>
+    </div>
+
+    <script type="module" src="./survey-page.js"></script>
+</body>
+</html>

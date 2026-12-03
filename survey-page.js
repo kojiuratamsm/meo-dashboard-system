@@ -8,16 +8,20 @@
 // ・星の数や回答の内容によって、②の表示を変えない(全員に同じ画面を出す)。
 // ・「クチコミ協力をする」(以前は「文章を送信する」)は、文章をコピーしてGoogleの口コミ画面を開くだけ。貼り付けと投稿は、お客様自身が行う。
 // ・AIの文章があるときは、「文章を確認しました」にチェックを入れるまで「クチコミ協力をする」は押せない(2026/11/17)。
+// ・お持ちのクーポン・会員証は、画面の下に固定した帯に出す(後から出てきても、アンケートの星の位置が動かない)。
 // ・② から「アンケートに戻る」で回答を直せる。直した回答は同じ回答として更新し(追加SQL_26)、文章を作り直す。
+// ・星だけなど、文章の材料が少ない回答のときは、文章を作る前に「追加の質問」(まだ答えていない選択式の設問を1画面に1問、最大3問)を出す。
+//   選んだ内容は元の回答に反映して(追加SQL_26)、それをもとに文章を作る。星の数では変えない。
+//   それでも材料が無いときは、同じような文章が並ばないよう、AIを使わず「自分で書く」画面にする(2026/12/03)。
 
 import { supabase } from './supabase-config.js';
-import { renderSurveyForm, SURVEY_FORM_CSS } from './survey-lib.js';
+import { renderSurveyForm, SURVEY_FORM_CSS, isThinAnswers, pickFollowUps } from './survey-lib.js';
 import { walletApi, renderCouponList, cardUrl, WALLET_CSS } from './wallet-lib.js';
 
 document.head.append(Object.assign(document.createElement('style'), { textContent: SURVEY_FORM_CSS + WALLET_CSS }));
 
 const $ = (id) => document.getElementById(id);
-const steps = ['step-loading', 'step-closed', 'step-form', 'step-draft', 'step-done', 'step-lottery'];
+const steps = ['step-loading', 'step-closed', 'step-form', 'step-followup', 'step-draft', 'step-done', 'step-lottery'];
 const show = (id) => { steps.forEach(s => { $(s).hidden = s !== id; }); window.scrollTo(0, 0); };
 
 const slug = new URLSearchParams(location.search).get('s') || '';
@@ -29,7 +33,8 @@ let response = null;   // { response_id, action_token, google_review_url }
 // 「アンケートに戻る」で回答を直せるように、直前に送った回答と、①の画面の部品を覚えておく
 let lastAnswers = null, introText = '', formButton = null, formSubmitLabel = '送信する';
 // confirmed:お客様が「文章を確認しました」にチェックを入れたか(文章が変わると外れる)
-const draft = { available: false, original: '', remaining: 0, length: 'short', busy: false, confirmed: false };
+const draft = { available: false, original: '', remaining: 0, length: 'short', busy: false, confirmed: false, thin: false };
+let followUpDone = false;   // 追加の質問は、1つの回答につき1回だけ出す
 
 // ---- この端末での進み具合(再読み込みや「戻る」で、同じ回答を二重に送らないため) ----
 const STORE_KEY = `neo_survey_${slug}`;
@@ -53,6 +58,12 @@ async function recordAction(action, edited = null) {
 // お店のQRコード(このアンケートのURL)をもう一度読み取ると、この端末が持っているクーポンを上に出す。
 // だれの端末かは、サーバーが発行した「端末の印」(Cookie)で決まる。持っていなければ、何も出さない。
 // 表示は、回答の内容や口コミを投稿したかどうかに関係なく、全員同じ。
+function bindWalletDock() {
+    $('walletToggle').addEventListener('click', () => {
+        const open = $('walletDock').classList.toggle('open');
+        $('walletToggle').setAttribute('aria-expanded', String(open));
+    });
+}
 async function loadWallet() {
     const view = await walletApi({ action: 'view', slug });
     if (!view || view.ok !== true) return;
@@ -65,6 +76,11 @@ async function loadWallet() {
     $('walletCard').hidden = !showCardLink;
     if (showCardLink) $('walletCard').href = cardUrl(card.key);
     $('walletBox').hidden = coupons.length === 0 && !showCardLink;
+    // 画面の下に固定した帯(アンケートの位置は動かさない)。押すと一覧が開く
+    const hasWallet = !$('walletBox').hidden;
+    $('walletDock').hidden = !hasWallet;
+    document.body.classList.toggle('has-dock', hasWallet);
+    $('walletToggleText').textContent = coupons.length ? `お持ちのクーポン ${coupons.length}枚` : '会員証・ショップカード';
     // クーポンも会員の印も無い端末にも、会員証・ショップカードへの入口を出す
     // (プライベートブラウズや別のアプリで開いたときは、会員でも印が無い。入口から進めるようにする)
     const entry = $('cardEntry');
@@ -247,10 +263,13 @@ function renderDraft(message = '') {
     $('draftTitle').textContent = ok ? 'アンケートへのご回答ありがとうございます！' : '口コミの文章';
     $('draftNote').textContent = ok
         ? 'アンケートをもとにAIが作成したクチコミ文章を作成しました。文章の編集も可能です。\n実際の体験・内容に問題がなければ「文章を確認しました」にチェックを入れ、是非クチコミ協力をお願いします！\n「クチコミ協力」ボタンを押すと、Googleのクチコミ画面に移動します。'
-        : draft.monthlyLimit
-            // お店のAIの文章が、今月の上限に達したとき(やわらかい言い方にする。アップグレードには触れない)
-            ? '現在、文章の自動作成をお休みしています。ご自身の言葉でお書きください。空欄のまま進むこともできます。'
-            : '文章を自動で作れませんでした。お手数ですが、ご自身の言葉でお書きください。空欄のまま進むこともできます。';
+        : draft.thin
+            // 回答が少なく、文章の材料が無いとき(同じような文章が並ばないよう、AIは使わない)
+            ? 'ご回答ありがとうございます。実際のご体験を、ご自身の言葉でひとこと書いていただけると助かります。空欄のまま進むこともできます。'
+            : draft.monthlyLimit
+                // お店のAIの文章が、今月の上限に達したとき(やわらかい言い方にする。アップグレードには触れない)
+                ? '現在、文章の自動作成をお休みしています。ご自身の言葉でお書きください。空欄のまま進むこともできます。'
+                : '文章を自動で作れませんでした。お手数ですが、ご自身の言葉でお書きください。空欄のまま進むこともできます。';
     $('lengthSeg').hidden = !ok;
     $('btnRegen').hidden = !ok;
     const canRegen = ok && draft.remaining > 0 && !draft.busy;
@@ -395,6 +414,70 @@ function bindDraftStep() {
     });
 }
 
+// ---- ①-2 追加の質問 ----
+// list の設問を、1画面に1問ずつ出す。最後の画面で押されたら、選ばれた内容({設問ID: 選択肢ID(複数選択は配列)})を返す。
+// 最後の画面のボタンは、文章を作っている間「作っています…」のまま残す(次の画面に切り替わるまで)。
+function runFollowUps(list) {
+    return new Promise((resolve) => {
+        const chosen = {};
+        let i = 0;
+        const next = $('btnFuNext'), skip = $('btnFuSkip');
+        const checkedValues = () => Array.from($('fuChoices').querySelectorAll('input:checked')).map(c => c.value);
+        const render = () => {
+            const q = list[i];
+            const multi = q.type === 'multi';
+            $('fuStep').textContent = list.length > 1 ? `あと少しだけ教えてください(${i + 1} / ${list.length})` : 'あと少しだけ教えてください';
+            $('fuTitle').textContent = q.label || '';
+            $('fuHint').textContent = (multi ? '当てはまるものを、いくつでも選べます。' : '当てはまるものを1つ選んでください。') + '選んだ内容をもとに、口コミの文章を作ります。';
+            const box = $('fuChoices');
+            box.replaceChildren(...(q.options || []).map(o => {
+                const label = document.createElement('label');
+                label.className = 'sv-choice';
+                const input = document.createElement('input');
+                input.type = multi ? 'checkbox' : 'radio';
+                input.name = `fu_${i}`; input.value = o.id;
+                input.addEventListener('change', () => { next.disabled = checkedValues().length === 0; });
+                const span = document.createElement('span');
+                span.textContent = o.label;
+                label.append(input, span);
+                return label;
+            }));
+            next.disabled = true; skip.disabled = false;
+            next.textContent = i === list.length - 1 ? '文章を作る' : '次へ';
+            show('step-followup');
+        };
+        const advance = (skipped) => {
+            const q = list[i];
+            const picked = skipped ? [] : checkedValues();
+            if (picked.length) chosen[q.id] = q.type === 'multi' ? picked : picked[0];
+            if (i < list.length - 1) { i++; render(); return; }
+            next.disabled = true; skip.disabled = true; next.textContent = '文章を作っています…';
+            resolve(chosen);
+        };
+        next.onclick = () => advance(false);
+        skip.onclick = () => advance(true);
+        render();
+    });
+}
+
+// 追加の質問で選んだ内容を、①の入力欄に反映する(「アンケートに戻る」でも、同じ内容が見えるように)
+function applyChosenToForm(form, questions, chosen) {
+    for (const q of questions) {
+        const v = chosen[q.id];
+        if (v === undefined) continue;
+        if (q.type === 'dropdown') {
+            const sel = form.querySelector(`select[name="q_${q.id}"]`);
+            if (sel) sel.value = v;
+            continue;
+        }
+        for (const id of (Array.isArray(v) ? v : [v])) {
+            const input = Array.from(form.querySelectorAll(`input[name="q_${q.id}"]`)).find(c => c.value === id);
+            if (input) input.checked = true;
+        }
+    }
+    form.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
 // ---- ① アンケート ----
 function bindProgress(form, collect, total) {
     const update = () => {
@@ -426,6 +509,7 @@ async function init() {
     $('intro').textContent = introText;
     bindDraftStep();
     bindRewardStep();
+    bindWalletDock();
     loadWallet();   // 待たずに進める(持っているクーポンがあれば、あとから上に出る)
     countView();    // 待たずに進める(店舗のダッシュボードの「アンケートを開いた回数」)
 
@@ -463,7 +547,8 @@ async function init() {
                     const msg = String(error.message || '');
                     if (msg.includes('survey_not_available')) { show('step-closed'); return; }
                     box.textContent = msg.includes('rate_limited')
-                        ? '短い時間に何度も送信されています。しばらく時間をおいてからお試しください。'
+                        // お店のWi-Fiなど、同じ回線から短い時間に回答が集まったとき(同じ回線からの回答は、10分に3件・1日に20件まで)
+                        ? 'お店のWi-Fiなど、同じ回線から短い時間に回答が集まっているため、送信できませんでした。Wi-Fiをオフにして、ご自身の携帯電話の回線で、もう一度お試しください。'
                         : msg.includes('required_missing')
                             ? '必須の項目が入力されていません。'
                             : '送信できませんでした。電波の良い場所で、もう一度お試しください。';
@@ -500,8 +585,43 @@ async function init() {
             $('intro').textContent = '';
             if (!response.google_review_url) { saveState({ stage: 'done', sent: false }); showDone(); return; }
 
+            // 回答が少ないとき(星だけなど)は、文章を作る前に、追加の質問を出す(1つの回答につき1回だけ)
+            let current = collect().answers;
+            if (isThinAnswers(questions, current) && !followUpDone) {
+                followUpDone = true;
+                const list = pickFollowUps(questions, current);
+                if (list.length) {
+                    const chosen = await runFollowUps(list);
+                    if (Object.keys(chosen).length) {
+                        applyChosenToForm(form, questions, chosen);
+                        current = collect().answers;
+                        const result = await updateAnswers(current);
+                        if (result === 'closed') { restore(); show('step-closed'); return; }
+                        if (result !== 'ok') {
+                            restore();
+                            box.textContent = '回答を直せませんでした。電波の良い場所で、もう一度お試しください。';
+                            box.style.display = 'block';
+                            show('step-form');
+                            return;
+                        }
+                        lastAnswers = JSON.stringify(current);
+                    }
+                }
+            }
+
+            // それでも材料が少ないときは、AIを使わず、自分で書く画面にする(同じような文章が並ばないように)
+            draft.thin = isThinAnswers(questions, current);
+            if (draft.thin) {
+                draft.available = false; draft.original = ''; draft.confirmed = false; $('draftText').value = '';
+                restore();
+                renderDraft();
+                show('step-draft');
+                return;
+            }
+
             // AIに文章を作ってもらう。作れなかった場合は、自分で書く画面にする。
             await requestDraft(draft.length || 'short');
+            restore();
             renderDraft();
             show('step-draft');
         },
