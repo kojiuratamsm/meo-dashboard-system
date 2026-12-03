@@ -77,6 +77,14 @@
         .btn-card { background: #fff; color: #1F5FD1; border: 1.5px solid #1F5FD1; min-height: 48px; font-size: 15px; margin-top: 10px; }
         .card-invite { background: #EEF4FF; border: 1.5px solid #B9CDF3; border-radius: 16px; padding: 16px; text-align: left; margin-top: 16px; }
         .card-invite h3 { font-size: 16px; margin-bottom: 4px; }
+        /* お持ちのクーポン:画面の下に固定する(出てきても、アンケートの位置が動かない。押すと一覧が開く) */
+        .wallet-dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; max-width: 560px; margin: 0 auto; background: #FFF9EC; border-top: 1.5px solid #E9B949; border-radius: 16px 16px 0 0; box-shadow: 0 -4px 16px rgba(0,0,0,0.10); padding-bottom: env(safe-area-inset-bottom); }
+        .wallet-dock .wallet { display: none; margin: 0; border: none; border-radius: 0; background: transparent; max-height: 58vh; overflow-y: auto; padding: 14px 14px 6px; }
+        .wallet-dock.open .wallet:not([hidden]) { display: block; }
+        .wallet-toggle { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 52px; padding: 0 18px; border: none; background: none; font-family: inherit; font-size: 15px; font-weight: 700; color: #3D2600; cursor: pointer; }
+        .wallet-chev { font-size: 12px; transition: transform .15s; }
+        .wallet-dock.open .wallet-chev { transform: rotate(180deg); }
+        body.has-dock .wrap { padding-bottom: 96px; }
     </style>
     <style id="mobileInputFix">
         /* iPhone では、入力欄の文字が16px未満だと、押した瞬間に画面が自動で拡大され、上の入力欄が見えなくなる。スマホでは16px以上にする */
@@ -92,16 +100,16 @@
             <p class="intro" id="intro"></p>
         </header>
 
-        <!-- お持ちのクーポン・会員証(この端末が持っているものだけ。持っていなければ出ない) -->
-        <section id="walletBox" class="wallet" hidden>
-            <h2 id="walletTitle">お持ちのクーポン</h2>
-            <ul class="wl-list" id="walletList"></ul>
-            <p class="note" id="walletNote">お会計のときに「使う」を押して、スタッフの前で利用済みにしてください。</p>
-            <a class="btn btn-card" id="walletCard" href="#" hidden>会員証・ショップカードを見る</a>
-        </section>
-
-        <!-- 会員証・ショップカードへの入口(ショップカードを公開しているお店で、上の枠が出ていないとき) -->
-        <p class="card-entry" id="cardEntry" hidden><a id="cardEntryLink" href="#">会員証・ショップカードはこちら ›</a></p>
+        <!-- お持ちのクーポン・会員証(この端末が持っているものだけ。持っていなければ出ない)。画面の下に固定して、アンケートの位置を動かさない -->
+        <div class="wallet-dock" id="walletDock" hidden>
+            <section id="walletBox" class="wallet" hidden>
+                <h2 id="walletTitle">お持ちのクーポン</h2>
+                <ul class="wl-list" id="walletList"></ul>
+                <p class="note" id="walletNote">お会計のときに「使う」を押して、スタッフの前で利用済みにしてください。</p>
+                <a class="btn btn-card" id="walletCard" href="#" hidden>会員証・ショップカードを見る</a>
+            </section>
+            <button type="button" class="wallet-toggle" id="walletToggle" aria-expanded="false" aria-controls="walletBox"><span id="walletToggleText">お持ちのクーポン</span><span class="wallet-chev" aria-hidden="true">▲</span></button>
+        </div>
 
         <!-- 読み込み中 -->
         <section id="step-loading" class="panel center"><p>読み込み中...</p></section>
@@ -120,6 +128,18 @@
             </div>
             <div class="error-box" id="formError" role="alert"></div>
             <div id="formArea"></div>
+        </section>
+
+        <!-- ①-2 追加の質問(回答が少ないときだけ。まだ答えていない選択式の設問を、1画面に1問、最大3問。星の数では変えない) -->
+        <section id="step-followup" class="panel" hidden>
+            <p class="note" id="fuStep" style="font-weight:700; margin-bottom:6px;"></p>
+            <h2 id="fuTitle"></h2>
+            <p id="fuHint"></p>
+            <div class="sv-choices" id="fuChoices" style="margin-top:14px;"></div>
+            <div class="stack">
+                <button type="button" class="btn btn-primary" id="btnFuNext" disabled>次へ</button>
+                <button type="button" class="btn btn-link" id="btnFuSkip">選ばずに進む</button>
+            </div>
         </section>
 
         <!-- ② AIが作った文章(星の数にかかわらず、全員に同じ画面を表示する) -->
@@ -187,6 +207,9 @@
             <a class="btn btn-spin" id="btnShowCoupon" href="#" hidden>クーポンを見る</a>
             <p class="note" id="lotteryMsg">アンケートに回答した方が1回まわせます。</p>
         </section>
+
+        <!-- 会員証・ショップカードへの入口(ショップカードを公開しているお店で、上の枠が出ていないとき。アンケートの下に置き、位置を動かさない) -->
+        <p class="card-entry" id="cardEntry" style="margin:18px 0 0;" hidden><a id="cardEntryLink" href="#">会員証・ショップカードはこちら ›</a></p>
 
         <p class="footer">ご回答の内容は、お店のサービス向上のために利用します。<br>お名前や連絡先をご記入いただく必要はありません。</p>
     </div>

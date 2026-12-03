@@ -53,6 +53,40 @@ export function checkReviewUrl(url) {
     return { ok: true, message: '正しい形式です。「リンクを確認」で、その店舗のクチコミ画面が開くか確かめてください。' };
 }
 
+// ---- 回答が少ないときの「追加の質問」(お客様の画面 survey-page.js で使う。2026/12/03) ----
+// 星だけ送った場合など、文章の材料が少ないときに、お客様がまだ答えていない選択式の設問を、1画面に1問、最大3問まで出す。
+// ・選択肢は、お店が作ったアンケートの設問と選択肢そのもの(新しい選択肢を作らない)。選んだ内容は、元の回答に反映する。
+// ・星の数では変えない(星1でも星5でも、同じ条件で出す)。
+const nonEmptyAnswer = (v) => !(v === undefined || v === null || v === '' || (Array.isArray(v) && v.length === 0) || (typeof v === 'string' && !v.trim()));
+const IMPRESSION_RE = /良かった|よかった|良い点|気になった|気になる|改善|不満|満足|感想|印象|魅力|ご意見|要望/;
+const POSITIVE_RE = /良かった|よかった|良い点|魅力|満足/;
+const NEGATIVE_RE = /気になった|気になる|改善|不満|要望/;
+const isPlaceholderLabel = (label) => /^[((]/.test(String(label || '').trim()) || /書き換えてください/.test(String(label || ''));
+
+/** 文章の材料が少ない回答か(自由記述が無く、感想の設問に答えていない)。星の回答は数えない */
+export function isThinAnswers(questions, answers) {
+    const qs = Array.isArray(questions) ? questions : [];
+    const a = answers || {};
+    const answered = (q) => nonEmptyAnswer(a[q.id]);
+    if (qs.some(q => (q.type === 'short_text' || q.type === 'long_text') && answered(q))) return false;
+    const choice = qs.filter(q => CHOICE_TYPES.has(q.type));
+    const impression = choice.filter(q => IMPRESSION_RE.test(q.label || ''));
+    return (impression.length ? impression : choice).every(q => !answered(q));
+}
+
+/** 追加で聞く設問(まだ答えていない選択式の設問)。感想の設問 → その他 → 気になった点 の順。最大 max 問 */
+export function pickFollowUps(questions, answers, max = 3) {
+    const a = answers || {};
+    const rank = (q) => POSITIVE_RE.test(q.label || '') ? 0 : NEGATIVE_RE.test(q.label || '') ? 2 : 1;
+    const usable = (o) => String(o.label || '').trim() && !isPlaceholderLabel(o.label);
+    return (Array.isArray(questions) ? questions : [])
+        .map((q, i) => ({ q, i }))
+        .filter(({ q }) => CHOICE_TYPES.has(q.type) && !nonEmptyAnswer(a[q.id]) && (q.options || []).some(usable))
+        .sort((x, y) => rank(x.q) - rank(y.q) || x.i - y.i)
+        .slice(0, max)
+        .map(({ q }) => ({ ...q, options: (q.options || []).filter(usable) }));
+}
+
 export function newId(prefix) {
     const rand = (crypto?.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36)).replace(/-/g, '');
     return `${prefix}_${rand.slice(0, 10)}`;
@@ -73,7 +107,7 @@ export const DEFAULT_INTRO = '本日はご来店ありがとうございまし�
 export function defaultQuestions() {
     return [
         { id: newId('q'), type: 'stars', label: '本日の満足度を教えてください', required: true },
-        { id: newId('q'), type: 'multi', label: '良かった点', required: false, options: opts(['商品・サービスの内容', 'スタッフの対応', 'お店の雰囲気', '価格']) },
+        { id: newId('q'), type: 'multi', label: '良かった点', required: false, options: opts(['商品・サービスの質', 'スタッフの対応', 'お店の雰囲気', '価格・コスパ']) },
         { id: newId('q'), type: 'multi', label: '気になった点', required: false, options: opts(['待ち時間', '料金']) },
         { id: newId('q'), type: 'long_text', label: 'ご感想(ご自由にお書きください)', required: false },
     ];
@@ -89,8 +123,8 @@ export const TEMPLATES = {
             { id: newId('q'), type: 'stars', label: '本日の満足度を教えてください', required: true },
             { id: newId('q'), type: 'single', label: 'ご利用のシーン', required: false, options: opts(['ランチ', '夜ご飯', '飲み会・宴会', 'デート', 'お一人で']) },
             { id: newId('q'), type: 'multi', label: '召し上がったもの', required: false, options: opts(['(メニュー名に書き換えてください)']) },
-            { id: newId('q'), type: 'multi', label: '良かった点', required: false, options: opts(['料理の味', '接客', 'お店の雰囲気', '価格', '提供の早さ']) },
-            { id: newId('q'), type: 'multi', label: '気になった点', required: false, options: opts(['待ち時間', '料金', '席・雰囲気', '接客']) },
+            { id: newId('q'), type: 'multi', label: '良かった点', required: false, options: opts(['料理の味', 'スタッフの接客', 'お店の雰囲気', '価格・コスパ', '提供の早さ']) },
+            { id: newId('q'), type: 'multi', label: '気になった点', required: false, options: opts(['待ち時間', '料金', '席・店内の雰囲気', 'スタッフの接客']) },
             { id: newId('q'), type: 'long_text', label: 'ご感想(ご自由にお書きください)', required: false },
         ],
     },
@@ -101,7 +135,7 @@ export const TEMPLATES = {
             { id: newId('q'), type: 'stars', label: '本日の満足度を教えてください', required: true },
             { id: newId('q'), type: 'multi', label: '受けられたメニュー', required: false, options: opts(['(メニュー名に書き換えてください)']) },
             { id: newId('q'), type: 'single', label: 'ご来店のきっかけ', required: false, options: opts(['Googleマップ', 'インターネット検索', 'SNS', 'ご紹介', '通りがかり']) },
-            { id: newId('q'), type: 'multi', label: '良かった点', required: false, options: opts(['施術・技術', '説明のわかりやすさ', '接客', '清潔さ', '予約の取りやすさ']) },
+            { id: newId('q'), type: 'multi', label: '良かった点', required: false, options: opts(['施術・技術', '説明のわかりやすさ', 'スタッフの接客', '店内の清潔さ', '予約の取りやすさ']) },
             { id: newId('q'), type: 'multi', label: '気になった点', required: false, options: opts(['待ち時間', '料金', '予約の取りにくさ']) },
             { id: newId('q'), type: 'long_text', label: 'ご感想(ご自由にお書きください)', required: false },
         ],
@@ -113,7 +147,7 @@ export const TEMPLATES = {
             { id: newId('q'), type: 'stars', label: '本日の満足度を教えてください', required: true },
             { id: newId('q'), type: 'single', label: 'ご来院の目的', required: false, options: opts(['(診療科目に書き換えてください)']) },
             { id: newId('q'), type: 'multi', label: '良かった点', required: false, options: opts(['説明のわかりやすさ', 'スタッフの対応', '院内の清潔さ', '待ち時間の短さ']) },
-            { id: newId('q'), type: 'multi', label: '気になった点', required: false, options: opts(['待ち時間', '予約の取りにくさ', '説明']) },
+            { id: newId('q'), type: 'multi', label: '気になった点', required: false, options: opts(['待ち時間', '予約の取りにくさ', '説明の分かりにくさ']) },
             { id: newId('q'), type: 'long_text', label: 'ご感想(ご自由にお書きください)', required: false },
         ],
     },
@@ -122,7 +156,7 @@ export const TEMPLATES = {
         intro: '本日はご利用ありがとうございました。\nよろしければ、簡単なアンケートにご協力ください(1分ほどで終わります)。',
         questions: () => [
             { id: newId('q'), type: 'stars', label: '本日の満足度を教えてください', required: true },
-            { id: newId('q'), type: 'multi', label: '良かった点', required: false, options: opts(['サービスの内容', 'スタッフの対応', '価格']) },
+            { id: newId('q'), type: 'multi', label: '良かった点', required: false, options: opts(['サービスの質', 'スタッフの対応', '価格・コスパ']) },
             { id: newId('q'), type: 'multi', label: '気になった点', required: false, options: opts(['待ち時間', '料金']) },
             { id: newId('q'), type: 'long_text', label: 'ご感想(ご自由にお書きください)', required: false },
         ],
