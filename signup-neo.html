@@ -463,7 +463,7 @@
                 if (/already registered|already exists/i.test(reason)) {
                     reason = 'このメールアドレスは、すでに登録されています。ログイン画面からログインしてください。';
                 } else if (/Database error saving new user/i.test(reason)) {
-                    reason = 'このメールアドレスは、すでに店舗として登録されている可能性があります。別のメールアドレスで試すか、担当者にご連絡ください。';
+                    reason = '登録を完了できませんでした。入力内容をご確認のうえ、しばらく時間をおいて、もう一度お試しください。それでも登録できないときは、担当者にご連絡ください。';   // データベース側のエラー(原因はメールの重複とは限らないので、重複とは書かない)
                 } else if (isCaptchaError(authError)) {
                     reason = CAPTCHA_MESSAGE;
                 } else if (/rate limit/i.test(reason)) {
