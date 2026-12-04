@@ -8,8 +8,12 @@ import { supabase } from './supabase-config.js';
 import { el } from './survey-lib.js';
 import { startNeoApp } from './neo-app.js';
 import { decorateSidebar } from './neo-plan.js';
+import { installMenu } from './neo-menu.js';
 
 const $ = (id) => document.getElementById(id);
+
+// スマホ:右上の横3本線のメニュー(ログインの確認より前に用意する。押せるのは、画面が表示されたあと)
+installMenu();
 
 // ログアウト後に「戻る」で前の画面が見えないようにする
 window.addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });

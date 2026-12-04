@@ -16,6 +16,11 @@
         body { background-color: var(--bg-color); color: var(--text-main); display: flex; min-height: 100vh; }
         .sidebar { width: 260px; flex: none; background-color: #1A202C; padding: 30px 20px; display: flex; flex-direction: column; color: white; }
         .logo-area { text-align: center; margin-bottom: 40px; }
+        .logo-link { display: inline-block; font-size: 24px; font-weight: 900; text-decoration: none; background: linear-gradient(135deg, #a855f7, #6366f1); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+        .logo-link:focus-visible { outline: 2px solid #A5B4FC; outline-offset: 4px; border-radius: 6px; }
+        /* PC:これまでどおり(メニューの入れ物は、無いものとして扱う。ボタンも出さない) */
+        .nav-menu { display: contents; }
+        .menu-btn, .menu-close, .nav-menu-head, .menu-backdrop { display: none; }
         .nav-item { padding: 15px; margin-bottom: 10px; border-radius: 12px; color: #A0AEC0; text-decoration: none; font-weight: 600; display: block; }
         .nav-item.active { background-color: #2D3748; color: white; }
         .main-content { flex: 1; padding: 40px; overflow-y: auto; min-width: 0; }
@@ -69,9 +74,27 @@
         .qr-img { width: 240px; height: 240px; display: block; margin: 12px auto; border: 1px solid var(--border-color); border-radius: 8px; }
         @media (max-width: 768px) {
             body { flex-direction: column; }
-            .sidebar { width: 100%; padding: 14px; flex-direction: row; flex-wrap: wrap; gap: 6px; align-items: center; }
-            .sidebar .logo-area { margin: 0 10px 0 0; }
-            .nav-item { padding: 8px 12px; margin: 0; font-size: 13px; }
+            /* ヘッダー:左に「MapOn・店名」、右に横3本線。AIの回数のカードは、その下(今の場所) */
+            .sidebar { width: 100%; padding: 14px 16px; flex-direction: column; flex-wrap: nowrap; gap: 0; align-items: stretch; }
+            .sidebar-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+            .sidebar .logo-area { margin: 0; text-align: left; min-width: 0; }
+            .menu-btn { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 46px; height: 46px; border-radius: 12px; border: 1px solid #4A5568; background: #2D3748; color: #fff; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+            .menu-btn:focus-visible, .menu-close:focus-visible { outline: 2px solid #A5B4FC; outline-offset: 2px; }
+            .menu-btn svg, .menu-close svg { display: block; }
+            /* 右から出るメニュー(サイドバーのように)。閉じているときは、見えず・押せず・Tabキーでも止まらない */
+            .nav-menu { display: flex; flex-direction: column; position: fixed; top: 0; right: 0; bottom: 0; width: min(84vw, 320px); background: #1A202C; padding: 14px 16px 24px; overflow-y: auto; overscroll-behavior: contain; z-index: 1100;
+                transform: translateX(100%); visibility: hidden; transition: transform .25s ease, visibility 0s linear .25s; box-shadow: -10px 0 30px rgba(0,0,0,.35); }
+            .nav-menu.open { transform: none; visibility: visible; transition: transform .25s ease; }
+            .nav-menu-head { display: flex; align-items: center; justify-content: space-between; color: #fff; font-weight: 700; font-size: 15px; padding: 4px 2px 12px; margin-bottom: 8px; border-bottom: 1px solid #2D3748; }
+            .menu-close { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: none; border-radius: 12px; background: transparent; color: #CBD5E0; cursor: pointer; }
+            .menu-backdrop { display: block; position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 1090; opacity: 0; visibility: hidden; transition: opacity .25s ease, visibility 0s linear .25s; }
+            .menu-backdrop.open { opacity: 1; visibility: visible; transition: opacity .25s ease; }
+            html.menu-open { overflow: hidden; }
+            .nav-menu .nav-item { padding: 14px 16px; margin: 0 0 6px; font-size: 15px; }
+            .nav-menu .nav-item[data-view="settings"] { margin-top: 14px !important; }
+            .nav-menu .nav-item.plan-locked { justify-content: flex-start; }
+            .nav-menu .nav-item.plan-locked .fa-lock { margin-left: auto; }
+            @media (prefers-reduced-motion: reduce) { .nav-menu, .menu-backdrop { transition: none; } }
             .main-content { padding: 16px; }
             .card { padding: 16px; }
             .q-options, .q-warn { margin-left: 0; }
@@ -94,18 +117,32 @@
     </style>
 </head>
 <body>
-    <nav class="sidebar">
-        <div class="logo-area">
-            <div style="font-size:24px; font-weight:900; background:linear-gradient(135deg, #a855f7, #6366f1); -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent;">MapOn</div>
-            <div class="store-name" id="storeName"></div>
+    <nav class="sidebar" id="sidebar">
+        <div class="sidebar-top">
+            <div class="logo-area">
+                <a href="#/dashboard" class="logo-link" id="logoLink" aria-label="MapOn(ダッシュボードへ)">MapOn</a>
+                <div class="store-name" id="storeName"></div>
+            </div>
+            <button type="button" class="menu-btn" id="menuBtn" aria-label="メニューを開く" aria-expanded="false" aria-controls="navMenu">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+            </button>
         </div>
-        <a href="#/dashboard" class="nav-item" data-view="dashboard"><i class="fa-solid fa-chart-column"></i> ダッシュボード</a>
-        <a href="#/" class="nav-item" data-view="surveys"><i class="fa-solid fa-clipboard-list"></i> アンケート</a>
-        <a href="#/coupons" class="nav-item" data-view="coupons"><i class="fa-solid fa-ticket"></i> クーポン</a>
-        <a href="#/members" class="nav-item" data-view="members"><i class="fa-solid fa-id-card"></i> 会員・ショップカード</a>
-        <a href="#/settings" class="nav-item" data-view="settings" style="margin-top:auto;"><i class="fa-solid fa-gear"></i> 設定</a>
-        <a href="#" id="logoutLink" class="nav-item"><i class="fa-solid fa-arrow-right-from-bracket"></i> ログアウト</a>
+        <div class="nav-menu" id="navMenu">
+            <div class="nav-menu-head">
+                <span>メニュー</span>
+                <button type="button" class="menu-close" id="menuClose" aria-label="メニューを閉じる">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+                </button>
+            </div>
+            <a href="#/dashboard" class="nav-item" data-view="dashboard"><i class="fa-solid fa-chart-column"></i> ダッシュボード</a>
+            <a href="#/" class="nav-item" data-view="surveys"><i class="fa-solid fa-clipboard-list"></i> アンケート</a>
+            <a href="#/coupons" class="nav-item" data-view="coupons"><i class="fa-solid fa-ticket"></i> クーポン</a>
+            <a href="#/members" class="nav-item" data-view="members"><i class="fa-solid fa-id-card"></i> 会員・ショップカード</a>
+            <a href="#/settings" class="nav-item" data-view="settings" style="margin-top:auto;"><i class="fa-solid fa-gear"></i> 設定</a>
+            <a href="#" id="logoutLink" class="nav-item"><i class="fa-solid fa-arrow-right-from-bracket"></i> ログアウト</a>
+        </div>
     </nav>
+    <div class="menu-backdrop" id="menuBackdrop"></div>
     <main class="main-content">
         <div id="masterBanner" class="master-banner" hidden></div>
         <div id="app"></div>
