@@ -49,7 +49,7 @@ export const PLAN_CSS = `
 .plan-lockcard .ic { width: 60px; height: 60px; border-radius: 999px; background: #CCFBF1; color: #0F766E; display: inline-flex; align-items: center; justify-content: center; font-size: 26px; margin-bottom: 12px; }
 .plan-lockcard p { color: #475569; line-height: 1.8; font-size: 14px; margin-bottom: 14px; }
 .plan-lockcard .plan-upgrade { background: #4F46E5; }
-@media (max-width: 768px) { .plan-meter { flex: 1 1 100%; margin: 4px 0; padding: 10px 12px; } .plan-meter .n { font-size: 16px; margin: 0 0 4px; } .plan-badge { margin: 0 0 0 6px; } }
+@media (max-width: 768px) { .plan-meter { margin: 12px 0 0; padding: 10px 12px; } .plan-meter .n { font-size: 16px; margin: 0 0 4px; } .plan-badge { margin: 6px 0 0; } }
 `;
 
 const LOCK_TEXT = {
@@ -94,7 +94,7 @@ export function lockedMembersPage(app) {
     showLockPopup('card');
 }
 
-/** 左のメニュー:今月のAIの回数と残り(Light・有料のMapOnの両方)。Light は、さらに「MapOn Light」の表示・会員証の鍵・アップグレード */
+/** 左のメニュー(スマホは、ヘッダー):今月のAIの回数と残り(Light・有料のMapOnの両方)。Light は、さらに「MapOn Light」の表示・会員証の鍵・アップグレード */
 export async function decorateSidebar(client) {
     if (!client) return;
     const light = isLight(client);
@@ -117,7 +117,15 @@ export async function decorateSidebar(client) {
         el('div', { class: 'bar' }, el('i', { id: 'planMeterBar', style: { width: '0%' } })),
         el('div', { class: 'left', id: 'planMeterLeft', text: '残り -回' }),
         light ? upgradeButton('アップグレード', { id: 'planMeterUpgrade' }) : null);
-    if (members) members.after(meter); else settings.before(meter);   // メニューのすぐ下(「設定」は、これまでどおり一番下)
+    // 置き場所:スマホ(768px以下)は、ヘッダーの下(メニューは右上の横3本線の中に入るため)。PCは、これまでどおり、メニューの項目のすぐ下(「設定」は一番下)
+    const menuBox = document.getElementById('navMenu');
+    const mq = window.matchMedia ? window.matchMedia('(max-width: 768px)') : null;
+    const place = () => {
+        if (menuBox && mq && mq.matches) menuBox.before(meter);
+        else if (members) members.after(meter); else settings.before(meter);
+    };
+    place();
+    if (mq) { if (mq.addEventListener) mq.addEventListener('change', place); else if (mq.addListener) mq.addListener(place); }
     try {
         const { data, error } = await supabase.rpc('neo_dashboard', { p_client_id: String(client.id), p_days: 7 });
         if (error || !data?.ai) return;
